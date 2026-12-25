@@ -44,6 +44,7 @@ Set this from the app’s on-watch **Settings** menu.
 - Keeps the **3 most recent games**.
 - Stores creation and last-played timestamps.
 - Promotes a continued game to the newest slot automatically.
+- Deletes a saved game from its menu (**Delete**, then Select again to confirm).
 - Preserves player names, scores, active player, and settings-backed behavior.
 
 ### 5) Phone Settings (Clay)

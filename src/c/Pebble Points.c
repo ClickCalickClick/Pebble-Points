@@ -120,6 +120,7 @@ static TextLayer *s_settings_title_layer = NULL;
 static TextLayer *s_game_action_title_layer = NULL;
 
 static uint8_t s_selected_continue_index = 0;
+static bool s_delete_armed = false;  // First Delete press arms, second one deletes
 static uint8_t s_replay_source_index = 0;
 static GameSession s_replay_seed_game = {0};
 static GameSession s_replay_view_game = {0};
@@ -1505,6 +1506,38 @@ static void game_store_continue_game(uint8_t index) {
   game_store_save();
 }
 
+// Remove a saved game and its replay track, closing the gap in the slots.
+static void game_store_delete_game(uint8_t index) {
+  if (index >= s_store.game_count) {
+    return;
+  }
+
+  for (uint8_t i = index; i + 1 < s_store.game_count; i++) {
+    s_store.games[i] = s_store.games[i + 1];
+    s_replay_tracks[i] = s_replay_tracks[i + 1];
+  }
+  s_store.game_count--;
+  memset(&s_store.games[s_store.game_count], 0, sizeof(GameSession));
+  replay_track_clear(&s_replay_tracks[s_store.game_count]);
+  score_delta_clear();
+
+  if (s_store.game_count == 0) {
+    // Same state as a first launch with no saves.
+    game_store_reset();
+  } else {
+    if (s_active_game_index > index) {
+      s_active_game_index--;
+    } else if (s_active_game_index == index) {
+      s_active_game_index = 0;
+    }
+    // Reload s_game too, or a later save would write the deleted game back.
+    game_store_ensure_active();
+  }
+
+  replay_tracks_save_all();
+  game_store_save();
+}
+
 // Save current game session into active slot
 static void game_session_save(GameSession *session) {
   if (s_store.game_count == 0) {
@@ -1808,7 +1841,11 @@ static void game_action_draw_row(GContext *ctx, const Layer *cell_layer, MenuInd
     return;
   }
 
-  menu_cell_basic_draw(ctx, cell_layer, "Back", "Return to saves", NULL);
+  if (s_delete_armed) {
+    menu_cell_basic_draw(ctx, cell_layer, "Delete?", "Press Select again", NULL);
+  } else {
+    menu_cell_basic_draw(ctx, cell_layer, "Delete", "Remove this game", NULL);
+  }
 }
 
 static void replay_open_selected_game(void) {
@@ -1851,7 +1888,31 @@ static void game_action_select(MenuLayer *menu_layer, MenuIndex *cell_index, voi
     return;
   }
 
+  if (!s_delete_armed) {
+    s_delete_armed = true;
+    haptics_short_pulse_if_enabled();
+    layer_mark_dirty(menu_layer_get_layer(menu_layer));
+    return;
+  }
+
+  s_delete_armed = false;
+  haptics_long_pulse_if_enabled();
+  game_store_delete_game(s_selected_continue_index);
+  if (s_continue_menu_layer) {
+    menu_layer_reload_data(s_continue_menu_layer);
+    menu_layer_set_selected_index(s_continue_menu_layer, (MenuIndex) {0, 0}, MenuRowAlignTop, false);
+  }
   window_stack_pop(true);
+}
+
+// Moving off the Delete row cancels a pending confirmation.
+static void game_action_selection_changed(MenuLayer *menu_layer, MenuIndex new_index,
+                                          MenuIndex old_index, void *context) {
+  (void)menu_layer;
+  (void)context;
+  if (menu_index_compare(&new_index, &old_index) != 0) {
+    s_delete_armed = false;
+  }
 }
 
 static void prv_replay_select_click_handler(ClickRecognizerRef recognizer, void *context) {
@@ -1904,6 +1965,7 @@ static void prv_game_action_window_load(Window *window) {
   const int menu_top = title_y + title_height + 2;
   static char title_text[24];
 
+  s_delete_armed = false;
   window_set_background_color(window, GColorBlack);
 
   snprintf(title_text, sizeof(title_text), "Game %d", s_selected_continue_index + 1);
@@ -1922,6 +1984,7 @@ static void prv_game_action_window_load(Window *window) {
     .get_num_rows = game_action_get_num_rows,
     .draw_row = game_action_draw_row,
     .select_click = game_action_select,
+    .selection_changed = game_action_selection_changed,
   });
 
   menu_layer_set_normal_colors(s_game_action_menu_layer, GColorBlack, GColorWhite);
