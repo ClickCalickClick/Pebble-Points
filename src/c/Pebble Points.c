@@ -1988,7 +1988,10 @@ static void prv_game_action_window_load(Window *window) {
   });
 
   menu_layer_set_normal_colors(s_game_action_menu_layer, GColorBlack, GColorWhite);
-  menu_layer_set_highlight_colors(s_game_action_menu_layer, GColorCobaltBlue, GColorWhite);
+  // Cobalt dithers to a gray that hides the "Press Select again" prompt on B&W.
+  menu_layer_set_highlight_colors(s_game_action_menu_layer,
+                                  PBL_IF_COLOR_ELSE(GColorCobaltBlue, GColorWhite),
+                                  PBL_IF_COLOR_ELSE(GColorWhite, GColorBlack));
   menu_layer_set_click_config_onto_window(s_game_action_menu_layer, window);
   layer_add_child(window_layer, menu_layer_get_layer(s_game_action_menu_layer));
 }
