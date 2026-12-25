@@ -2369,7 +2369,9 @@ static void inbox_dropped_handler(AppMessageResult reason, void *context) {
   APP_LOG(APP_LOG_LEVEL_WARNING, "AppMessage dropped: error code %d", reason);
 }
 
-static void prv_init(void) {
+// Kept out of main(): inlined there, its locals stay on the 2 KB app stack while
+// the event loop runs, which overflows it when the menu draws on flint.
+static __attribute__((noinline)) void prv_init(void) {
   // Register AppMessage handlers (Step 17)
   app_message_register_inbox_received(inbox_received_handler);
   app_message_register_inbox_dropped(inbox_dropped_handler);
